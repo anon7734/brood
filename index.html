@@ -2093,7 +2093,8 @@ function bones(x,y,a,k){
 
 // The island clock freezes while input is locked. The survival clock counts watched scenes.
 var world=null,hero=null,mode='title',panel='',sceneTime=0,drawerTime=0;
-var viewX=0,viewY=0,sceneAge=0,layDuration=11.2,spawnRoll=Math.random;
+var viewX=0,viewY=0,sceneAge=0,layDuration=11.2;
+var spawnRoll,aiRoll,stormRoll,fxRoll;
 var meal=[0,9,14,21,17,24,10],health=[0,1,1,3,2,3,1];
 var eggSlots=[[0,2],[-14,-2],[15,-2],[-6,-8],[7,-9],[-20,4],[22,4],[-9,6],[11,6]];
 var maxEffects=156,dashPeriod=1.36;
@@ -2103,18 +2104,24 @@ function phase(next){
 }
 function creature(type,x,y,a){
  return {type:type,x:x,y:y,a:a,walk:0,speed:0,bite:0,flash:0,kx:0,ky:0,hop:0,
-         hp:health[type]||1,state:'roam',goal:a,timer:spawnRoll()*1.2+.6,
+         hp:health[type]||1,state:'roam',goal:a,timer:aiRoll()*1.2+.6,
          turnTimer:0,impact:0,carry:null,wait:0,run:0,interest:0,stamp:0,
          id:++world.next,age:0};
 }
 function addWild(type,r,a){
- var o=creature(type,cos(a)*r,sin(a)*r,spawnRoll()*TAU);
+ var o=creature(type,cos(a)*r,sin(a)*r,aiRoll()*TAU);
  world.wild.push(o);return o;
 }
 function beginHunt(){
+ // Seed once per run. Changing effect density must never advance a gameplay stream.
+ var seed=floor(Math.random()*4294967296);
+ spawnRoll=rand(seed);
+ aiRoll=rand(seed^0x9e3779b9);
+ stormRoll=rand(seed^0x243f6a88);
+ fxRoll=rand(seed^0xb7e15162);
  makeIsland();
  panel='';sceneAge=0;viewX=0;viewY=0;
- world={t:0,laid:0,hatched:0,lost:0,next:0,eggs:[],wild:[],babies:[],bits:[],scars:[],
+ world={seed:seed,t:0,laid:0,hatched:0,lost:0,next:0,eggs:[],wild:[],babies:[],bits:[],scars:[],
    alert:0,flash:0,kick:0,cheer:0,ate:0,freeze:0,thief:null,raidWait:7,
    respawn:1.6,huntWait:16,eggSound:0,homeBell:0,carrying:0,lastHome:0,alarm:0,
    track:0,scattered:0,firstMove:false,deathA:0,threat:0};
@@ -2143,9 +2150,9 @@ function fleck(x,y,vx,vy,h,z,life,color,size,kind){
 function spray(x,y,n,col,energy,kind){
  if(lowFX)n=Math.ceil(n*.5);
  for(var i=0;i<n;i++){
-  var a=spawnRoll()*TAU,s=(.25+.75*spawnRoll())*energy;
-  fleck(x,y,cos(a)*s,sin(a)*s*.77,4+spawnRoll()*6,12+spawnRoll()*30,
-   .24+spawnRoll()*.37,col[i%col.length],1+floor(spawnRoll()*2.2),kind);
+  var a=fxRoll()*TAU,s=(.25+.75*fxRoll())*energy;
+  fleck(x,y,cos(a)*s,sin(a)*s*.77,4+fxRoll()*6,12+fxRoll()*30,
+   .24+fxRoll()*.37,col[i%col.length],1+floor(fxRoll()*2.2),kind);
  }
 }
 function trace(x,y,kind,a){
@@ -2201,7 +2208,7 @@ function eat(o){
  shake(2.25);cue('crunch');
  spray(o.x,o.y,10,['#de2836','#a82635','#fb5445','#761d37'],62,1);
  spray(o.x,o.y,7,[cream,ivory,'#ff9330'],75,2);
- trace(o.x,o.y,1,spawnRoll()*TAU);
+ trace(o.x,o.y,1,fxRoll()*TAU);
  if(hero.energy>=100&&!hero.full)markFull();
 }
 function biteTarget(reach){
@@ -2361,9 +2368,9 @@ function wander(o,dt){
   }else{
    if(o.state!=='roam'){o.state='roam';o.timer=0}
    if(o.timer<=0){
-    o.timer=.78+spawnRoll()*1.87;
-    o.goal+=spawnRoll()*3.6-1.8;
-    o.run=spawnRoll()<.16?2:8+spawnRoll()*10;
+    o.timer=.78+aiRoll()*1.87;
+    o.goal+=aiRoll()*3.6-1.8;
+    o.run=aiRoll()<.16?2:8+aiRoll()*10;
    }
    if(home>206)o.goal=Math.atan2(-o.y,-o.x)+.67*sin(t+o.id);
    if(home<49)o.goal=Math.atan2(o.y,o.x)+.54*cos(t*1.2+o.id);
@@ -2448,7 +2455,7 @@ function tickLaying(prev){
 }
 function hatch(e){
  var b=creature(7,e.x,e.y,0),w=world;
- b.a=spawnRoll()*TAU;b.hop=5;w.babies.push(b);
+ b.a=aiRoll()*TAU;b.hop=5;w.babies.push(b);
  w.hatched++;w.cheer=1.25;w.eggs.splice(w.eggs.indexOf(e),1);
  spray(e.x,e.y,11,[ivory,'#e79c49','#fffce4'],42,1);
  spray(e.x,e.y,9,['#fffcb4','#ffca4a'],59,0);cue('hatch');shake(1.75);
@@ -2562,20 +2569,20 @@ function period(t){
 }
 function markFall(x,y,r,last){
  var w=world;
- w.falls.push({x:round(x),y:round(y),r:r,start:w.tick,end:w.tick+warningTicks,last:last,tilt:spawnRoll()>.5?1:-1});
+ w.falls.push({x:round(x),y:round(y),r:r,start:w.tick,end:w.tick+warningTicks,last:last,tilt:fxRoll()>.5?1:-1});
 }
 function chooseFall(){
  var w=world,n=w.fallNumber++,late=w.t/900;
- var a=spawnRoll()*TAU,d=0;
- var radius=round(30+late*15+spawnRoll()*9);
- var target=n===0||spawnRoll()<.23,x,y;
+ var a=stormRoll()*TAU,d=0;
+ var radius=round(30+late*15+stormRoll()*9);
+ var target=n===0||stormRoll()<.23,x,y;
  if(target){
-  d=n===0?15:spawnRoll()*radius*.63;
+  d=n===0?15:stormRoll()*radius*.63;
   x=hero.x+d*cos(a);y=hero.y+d*sin(a);
  }else if(n%3===1||late<.58){
-  d=52+spawnRoll()*84;x=hero.x+d*cos(a);y=hero.y+d*sin(a);
+  d=52+stormRoll()*84;x=hero.x+d*cos(a);y=hero.y+d*sin(a);
  }else{
-  d=228*sqrt(spawnRoll());x=d*cos(a);y=d*sin(a);
+  d=228*sqrt(stormRoll());x=d*cos(a);y=d*sin(a);
  }
  var p={x:x,y:y};onShore(p,8);
  markFall(p.x,p.y,radius,false);
@@ -2590,7 +2597,7 @@ function coverIsland(){
  // of jitter per axis and rounding so the last stones still overlap.
  for(var j=-4;j<=4;j++)for(var i=-4;i<=4;i++){
   var x=i*88+(j%2)*44,y=j*76;
-  if(hyp(x,y)<343)markFall(x+spawnRoll()*14-7,y+spawnRoll()*14-7,63+round(spawnRoll()*10),true);
+  if(hyp(x,y)<343)markFall(x+stormRoll()*14-7,y+stormRoll()*14-7,63+round(stormRoll()*10),true);
  }
  w.lastWhistle=w.tick;cue('final');
 }
